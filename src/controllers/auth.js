@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import createHttpError from 'http-errors';
 import {
   registerUser,
@@ -9,19 +10,24 @@ import {
 } from '../services/auth.js';
 import { REFRESH_TOKEN_LIFETIME } from '../constants/index.js';
 
+// Single source of truth for both auth cookies, so the attributes used to set
+// them and the ones used to clear them cannot drift apart. Express deletes
+// maxAge inside clearCookie, so the same object is safe to pass to both.
+const AUTH_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'none',
+  maxAge: REFRESH_TOKEN_LIFETIME,
+};
+
 const setupCookies = (res, session) => {
-  res.cookie('refreshToken', session.refreshToken, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    maxAge: REFRESH_TOKEN_LIFETIME,
-  });
-  res.cookie('sessionId', session._id.toString(), {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    maxAge: REFRESH_TOKEN_LIFETIME,
-  });
+  res.cookie('refreshToken', session.refreshToken, AUTH_COOKIE_OPTIONS);
+  res.cookie('sessionId', session._id.toString(), AUTH_COOKIE_OPTIONS);
+};
+
+const clearAuthCookies = (res) => {
+  res.clearCookie('refreshToken', AUTH_COOKIE_OPTIONS);
+  res.clearCookie('sessionId', AUTH_COOKIE_OPTIONS);
 };
 
 export const registerController = async (req, res) => {
@@ -52,13 +58,23 @@ export const loginController = async (req, res) => {
 };
 
 export const logoutController = async (req, res) => {
-  const { sessionId } = req.cookies;
-  if (sessionId) {
-    await logoutUser(sessionId);
+  const { sessionId, refreshToken } = req.cookies;
+
+  // Both values are attacker-controlled, and cookie-parser turns a `j:`-prefixed
+  // cookie into a plain object, so each one has to be proven to be a string before
+  // it reaches the query: a refreshToken of { $ne: null } would otherwise match the
+  // session of whoever owns sessionId. isValidObjectId only keeps a malformed id
+  // from reaching the database and causing a CastError — it never changes the response.
+  const canDeleteSession =
+    typeof sessionId === 'string' &&
+    typeof refreshToken === 'string' &&
+    mongoose.isValidObjectId(sessionId);
+
+  if (canDeleteSession) {
+    await logoutUser(sessionId, refreshToken);
   }
 
-  res.clearCookie('refreshToken');
-  res.clearCookie('sessionId');
+  clearAuthCookies(res);
 
   res.status(204).send();
 };

@@ -53,8 +53,8 @@ export const loginUser = async ({ email, password }) => {
   return { user, session };
 };
 
-export const logoutUser = async (sessionId) => {
-  await SessionsCollection.findByIdAndDelete(sessionId);
+export const logoutUser = async (sessionId, refreshToken) => {
+  await SessionsCollection.findOneAndDelete({ _id: sessionId, refreshToken });
 };
 
 export const refreshSession = async (refreshToken) => {
