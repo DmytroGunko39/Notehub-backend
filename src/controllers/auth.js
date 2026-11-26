@@ -10,19 +10,24 @@ import {
 } from '../services/auth.js';
 import { REFRESH_TOKEN_LIFETIME } from '../constants/index.js';
 
-// Single source of truth for both auth cookies, so the attributes used to set
-// them and the ones used to clear them cannot drift apart. Express deletes
-// maxAge inside clearCookie, so the same object is safe to pass to both.
+// Single source of truth for the security attributes of both auth cookies, so the
+// ones used to set them and the ones used to clear them cannot drift apart.
+// maxAge is deliberately absent: a cleared cookie must not carry one, or it would
+// be re-dated into the future instead of deleted.
 const AUTH_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: true,
   sameSite: 'none',
-  maxAge: REFRESH_TOKEN_LIFETIME,
 };
 
+// The only place either auth cookie is set — used by both login and session refresh.
+// maxAge has to be here, or the cookies become session cookies and the user is
+// logged out when the browser closes instead of after seven days.
 const setupCookies = (res, session) => {
-  res.cookie('refreshToken', session.refreshToken, AUTH_COOKIE_OPTIONS);
-  res.cookie('sessionId', session._id.toString(), AUTH_COOKIE_OPTIONS);
+  const options = { ...AUTH_COOKIE_OPTIONS, maxAge: REFRESH_TOKEN_LIFETIME };
+
+  res.cookie('refreshToken', session.refreshToken, options);
+  res.cookie('sessionId', session._id.toString(), options);
 };
 
 const clearAuthCookies = (res) => {

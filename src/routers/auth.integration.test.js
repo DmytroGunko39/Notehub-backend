@@ -4,6 +4,7 @@ import { createApp } from '../server.js';
 import UsersCollection from '../db/models/user.js';
 import SessionsCollection from '../db/models/session.js';
 import { setupTestDb } from '../tests/setupTestDb.js';
+import { REFRESH_TOKEN_LIFETIME } from '../constants/index.js';
 
 // Registers a user, logs in, and returns the two auth cookies exactly as the
 // server set them (still percent-encoded), so the tests go through the same
@@ -210,6 +211,66 @@ describe('POST /auth/logout', () => {
       expect(cookie).toMatch(/HttpOnly/);
       expect(cookie).toMatch(/Secure/);
       expect(cookie).toMatch(/SameSite=None/);
+
+      // A Max-Age on a cleared cookie would re-date it seven days into the future
+      // with an empty value instead of deleting it, and it would fail silently.
+      expect(cookie).not.toMatch(/Max-Age/i);
+
+      const expires = cookie.match(/Expires=([^;]+)/);
+      expect(expires).not.toBeNull();
+      expect(new Date(expires[1]).getTime()).toBeLessThan(Date.now());
+    }
+  });
+});
+
+// setupCookies is the only place either auth cookie is set, and it is reached from
+// two routes. Both are covered here: a cookie set without maxAge would become a
+// session cookie and log the user out when the browser closes, after seven days.
+describe('auth cookie lifetime', () => {
+  setupTestDb();
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  // Express renders maxAge, given in milliseconds, as Max-Age in whole seconds.
+  const expectedMaxAge = `Max-Age=${REFRESH_TOKEN_LIFETIME / 1000}`;
+
+  it('sets both cookies with Max-Age equal to REFRESH_TOKEN_LIFETIME on login', async () => {
+    const app = createApp();
+    await request(app)
+      .post('/auth/register')
+      .send({ email: 'dima@example.com', password: 'secret123' });
+
+    const response = await request(app)
+      .post('/auth/login')
+      .send({ email: 'dima@example.com', password: 'secret123' });
+
+    expect(response.status).toBe(200);
+
+    const setCookie = response.headers['set-cookie'] ?? [];
+    expect(setCookie).toHaveLength(2);
+
+    for (const cookie of setCookie) {
+      expect(cookie).toContain(expectedMaxAge);
+    }
+  });
+
+  it('sets both cookies with Max-Age equal to REFRESH_TOKEN_LIFETIME on session refresh', async () => {
+    const app = createApp();
+    const user = await loginAndGetCookies(app, 'dima@example.com');
+
+    const response = await request(app)
+      .get('/auth/session')
+      .set('Cookie', [`refreshToken=${user.refreshToken}`]);
+
+    expect(response.status).toBe(200);
+
+    const setCookie = response.headers['set-cookie'] ?? [];
+    expect(setCookie).toHaveLength(2);
+
+    for (const cookie of setCookie) {
+      expect(cookie).toContain(expectedMaxAge);
     }
   });
 });
