@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../server.js';
 import { setupTestDb } from '../tests/setupTestDb.js';
@@ -8,10 +8,6 @@ import { registerAndLogin } from '../tests/helpers.js';
 //!
 describe('GET /notes', () => {
   setupTestDb();
-
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-  });
 
   it('returns 401 when no token is provided', async () => {
     const app = createApp();
@@ -26,10 +22,6 @@ describe('GET /notes', () => {
 //!
 describe('PATCH /notes/:noteId', () => {
   setupTestDb();
-
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-  });
 
   it('does not let a user edit a note owned by someone else', async () => {
     const app = createApp();

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../server.js';
 import UsersCollection from '../db/models/user.js';
@@ -31,10 +31,6 @@ const loginAndGetCookies = async (app, email, password = 'secret123') => {
 
 describe('POST /auth/register', () => {
   setupTestDb();
-
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-  });
 
   // Test for successful user registration
   it('creates a user and never returns the password', async () => {
@@ -226,10 +222,6 @@ describe('POST /auth/logout', () => {
 // session cookie and log the user out when the browser closes, after seven days.
 describe('auth cookie lifetime', () => {
   setupTestDb();
-
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-  });
 
   // Express renders maxAge, given in milliseconds, as Max-Age in whole seconds.
   const expectedMaxAge = `Max-Age=${REFRESH_TOKEN_LIFETIME / 1000}`;
