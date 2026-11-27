@@ -215,6 +215,76 @@ describe('POST /auth/logout', () => {
       expect(new Date(expires[1]).getTime()).toBeLessThan(Date.now());
     }
   });
+
+  // Every test above reads the session row back out of the database. These last two
+  // check the consequence instead: that the credentials the client is already
+  // holding stop being accepted. That is the promise logout makes, and it survives
+  // a change in how sessions are stored.
+  //
+  // GET /notes is the protected route used here: it sits behind `authenticate` and
+  // answers 200 with an empty list for a user who has no notes, so the status alone
+  // separates "let in" from "rejected" without creating any fixtures.
+  it('leaves the old access token unusable after logout', async () => {
+    const app = createApp();
+    const user = await loginAndGetCookies(app, 'dima@example.com');
+
+    // Proving the token works first is what gives the 401 below its meaning:
+    // without this the test would also pass if the token had never been accepted
+    // at all — wrong header, wrong route, broken helper.
+    const before = await request(app)
+      .get('/notes')
+      .set('Authorization', `Bearer ${user.accessToken}`);
+
+    expect(before.status).toBe(200);
+    expect(before.body.data).toEqual([]);
+
+    const logout = await request(app)
+      .post('/auth/logout')
+      .set('Cookie', [
+        `sessionId=${user.sessionId}`,
+        `refreshToken=${user.refreshToken}`,
+      ]);
+
+    expect(logout.status).toBe(204);
+
+    const after = await request(app)
+      .get('/notes')
+      .set('Authorization', `Bearer ${user.accessToken}`);
+
+    expect(after.status).toBe(401);
+
+    // Not 'Access token required': the token was sent and refused, rather than
+    // the request arriving without one.
+    expect(after.body.message).toBe('Invalid or expired access token');
+  });
+
+  // No before-check here, unlike the access token above: a successful refresh
+  // rotates the token and deletes the session behind it, so spending the
+  // refreshToken first would destroy the very thing under test. The 200 case is
+  // already covered by 'auth cookie lifetime' below.
+  it('leaves the old refreshToken unusable after logout', async () => {
+    const app = createApp();
+    const user = await loginAndGetCookies(app, 'dima@example.com');
+
+    const logout = await request(app)
+      .post('/auth/logout')
+      .set('Cookie', [
+        `sessionId=${user.sessionId}`,
+        `refreshToken=${user.refreshToken}`,
+      ]);
+
+    expect(logout.status).toBe(204);
+
+    const response = await request(app)
+      .get('/auth/session')
+      .set('Cookie', [`refreshToken=${user.refreshToken}`]);
+
+    expect(response.status).toBe(401);
+
+    // Not 'Refresh token not provided': the cookie arrived and no session
+    // answered to it.
+    expect(response.body.message).toBe('Session not found');
+  });
 });
 
 // setupCookies is the only place either auth cookie is set, and it is reached from
