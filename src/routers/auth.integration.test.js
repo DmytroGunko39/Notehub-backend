@@ -76,10 +76,6 @@ describe('POST /auth/register', () => {
 describe('POST /auth/logout', () => {
   setupTestDb();
 
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-  });
-
   // (a) Deleting a session must require the refresh token, not just the id.
   it('keeps the session alive when only someone else’s sessionId is sent', async () => {
     const app = createApp();
@@ -108,7 +104,9 @@ describe('POST /auth/logout', () => {
 
     expect(response.status).toBe(204);
     expect(await SessionsCollection.findById(victim.sessionId)).not.toBeNull();
-    expect(await SessionsCollection.findById(attacker.sessionId)).not.toBeNull();
+    expect(
+      await SessionsCollection.findById(attacker.sessionId),
+    ).not.toBeNull();
   });
 
   // (c) The refresh cookie lives 7 days, the access token 30 minutes, so logout
