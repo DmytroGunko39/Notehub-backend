@@ -33,6 +33,10 @@ const sessionSchema = new mongoose.Schema(
   },
 );
 
+// TTL: a session stays usable via refresh until refreshTokenValidUntil,
+// so Mongo may remove the document exactly at that moment, not earlier.
+sessionSchema.index({ refreshTokenValidUntil: 1 }, { expireAfterSeconds: 0 });
+
 const SessionsCollection = mongoose.model('Session', sessionSchema);
 
 export default SessionsCollection;
