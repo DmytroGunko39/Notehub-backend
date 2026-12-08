@@ -12,7 +12,7 @@ its owner. The web client is a separate repository and consumes this API over HT
 > Hosted on Render's free tier — the service sleeps when idle, so the first
 > request may take up to a minute.
 
-**Frontend repository:** https://09-auth-kappa-lyart.vercel.app
+**Frontend repository:** https://note-hub-dg.vercel.app
 
 ## Tech stack
 
