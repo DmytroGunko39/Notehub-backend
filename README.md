@@ -12,7 +12,9 @@ its owner. The web client is a separate repository and consumes this API over HT
 > Hosted on Render's free tier — the service sleeps when idle, so the first
 > request may take up to a minute.
 
-**Frontend repository:** https://note-hub-dg.vercel.app
+**Frontend repository:** https://github.com/DmytroGunko39/note-hub-app
+
+**Frontend live demo:** https://note-hub-dg.vercel.app
 
 ## Tech stack
 
@@ -24,7 +26,7 @@ its owner. The web client is a separate repository and consumes this API over HT
 - **Email:** Brevo transactional email REST API (password reset)
 - **Hardening:** `cors`, `express-rate-limit`, `http-errors`
 - **Logging:** `pino-http` (`pino-pretty` outside production)
-- **Tests:** Vitest
+- **Tests:** Vitest, supertest, `mongodb-memory-server`
 - **Tooling:** ESLint, Prettier, nodemon
 
 ## Features
@@ -133,7 +135,18 @@ Unit tests cover the pure, dependency-free parts of the codebase:
 
 - **Validation schemas** — `createNoteSchema` (title and content bounds, optional tag)
 - **Middleware** — `isValidId` (ObjectId format check and the error it forwards)
+- **Middleware** — `errorHandler` (log level by severity: a 401 or 404 is answered
+  without logging, an error with no status is logged and answered as 500, and a 5xx is
+  logged in production too)
+- **Models** — the `sessions` TTL index (expires exactly at `refreshTokenValidUntil`,
+  and `accessTokenValidUntil` is deliberately not indexed)
 - **Utilities** — `ctrlWrapper` (error forwarding from async controllers)
+- **Utilities** — `getAllowedOrigin` (origin normalisation: a trailing slash, a leftover
+  path, host casing and a default port are all dropped, a non-default port and the scheme
+  are kept, and an invalid or empty `FRONTEND_URL` throws with the variable and value named)
+- **Startup and CORS** — `createApp` refuses to start on an invalid or empty
+  `FRONTEND_URL`, and CORS answers the configured frontend with its own origin while
+  never echoing a foreign `Origin` back
 
 Integration tests exercise the full request chain — router, middleware, error
 handler and database:
